@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Новогодний AI Ассистент</title>
+    <style>
+        :root {
+            --primary-red: #d42426;
+            --primary-green: #165b33;
+            --snow-white: #f8f9fa;
+            --gold: #f8b229;
+            --glass-bg: rgba(255, 255, 255, 0.1);
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: radial-gradient(circle at center, #1a2a3a 0%, #0b1016 100%);
+            color: var(--snow-white);
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* Эффект снега */
+        .snowflake {
+            position: absolute;
+            top: -10px;
+            background: white;
+            border-radius: 50%;
+            opacity: 0.8;
+            animation: fall linear infinite;
+            pointer-events: none;
+        }
+
+        @keyframes fall {
+            to { transform: translateY(105vh); }
+        }
+
+        /* Основной контейнер */
+        .container {
+            width: 90%;
+            max-width: 600px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 20px;
+            padding: 20px;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+            height: 80vh;
+            z-index: 10;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 20px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding-bottom: 10px;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 1.5rem;
+            color: var(--gold);
+            text-shadow: 0 0 10px rgba(248, 178, 41, 0.5);
+        }
+
+        /* Чат */
+        #chat-history {
+            flex-grow: 1;
+            overflow-y: auto;
+            padding: 10px;
+            margin-bottom: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .message {
+            max-width: 80%;
+            padding: 10px 15px;
+            border-radius: 15px;
+            line-height: 1.4;
+            position: relative;
+            animation: popIn 0.3s ease-out;
+        }
+
+        @keyframes popIn {
+            from { opacity: 0; transform: scale(0.9); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .user-message {
+            align-self: flex-end;
+            background-color: var(--primary-green);
+            border-bottom-right-radius: 2px;
+        }
+
+        .ai-message {
+            align-self: flex-start;
+            background-color: var(--primary-red);
+            border-bottom-left-radius: 2px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        /* Управление */
+        .controls {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 20px;
+            padding-top: 10px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+        }
+
+        #mic-btn {
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            border: none;
+            background: var(--snow-white);
+            color: var(--primary-red);
+            font-size: 24px;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 0 15px rgba(255,255,255,0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #mic-btn.listening {
+            background: var(--primary-red);
+            color: white;
+            animation: pulse 1.5s infinite;
+        }
+
+        #mic-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(212, 36, 38, 0.7); }
+            70% { box-shadow: 0 0 0 20px rgba(212, 36, 38, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(212, 36, 38, 0); }
+        }
+
+        .status {
+            font-size: 0.9rem;
+            color: #aaa;
+            min-height: 20px;
+            text-align: center;
+        }
+
+        /* Скроллбар */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: rgba(0,0,0,0.1); }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 4px; }
+    </style>
+</head>
+<body>
+
+    <!-- Снежинки генерируются JS -->
+    <div id="snow-container"></div>
+
+    <div class="container">
+        <header>
+            <h1>🎅 Winter AI Assistant 🤖</h1>
+        </header>
+
+        <div id="chat-history">
+            <div class="message ai-message">
+                Привет! Я твой новогодний робо-помощник. Нажми на микрофон и скажи желание!
+            </div>
+        </div>
+
+        <div class="status" id="status-text">Ожидание...</div>
+
+        <div class="controls">
+            <button id="mic-btn" title="Нажми, чтобы говорить">
+                🎤
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- КОНФИГУРАЦИЯ ---
+        const CONFIG = {
+            fishAudio: {
+                apiKey: 'sk-fish-HQmVkrfpyeDO590HJFOkX6Y7WLZ42ZveYc6CTBpNz2n1z4qCk',
+                modelId: '62aa549338bb4a70ae1d94b20868326a',
+                baseUrl: 'https://api.fish.audio' // Стандартный URL Fish Audio
+            },
+            llm: {
+                apiKey: 'sk-AfWUMCMEYrODQrcCuANFbLi59ZU8_2pX',
+                baseUrl: 'https://routerai.ru/api/v1',
+                model: 'deepseek/deepseek-v4-flash-0731'
+            }
+        };
+
+        // --- ЭЛЕМЕНТЫ DOM ---
+        const micBtn = document.getElementById('mic-btn');
+        const chatHistory = document.getElementById('chat-history');
+        const statusText = document.getElementById('status-text');
+        
+        // --- ПЕРЕМЕННЫЕ СОСТОЯНИЯ ---
+        let isListening = false;
+        let recognition;
+        let audioPlayer = new Audio();
+
+        // --- ИНИЦИАЛИЗАЦИЯ ---
+        window.onload = () => {
+            createSnow();
+            initSpeechRecognition();
+            
+            // Предупреждение о безопасности
+            console.warn("ВНИМАНИЕ: API ключи находятся в клиентском коде. Для продакшена используйте бэкенд.");
+        };
+
+        // --- ЛОГИКА СНЕГА ---
+        function createSnow() {
+            const container = document.body;
+            for(let i=0; i<50; i++) {
+                const flake = document.createElement('div');
+                flake.className = 'snowflake';
+                flake.style.left = Math.random() * 100 + 'vw';
+                flake.style.width = Math.random() * 5 + 2 + 'px';
+                flake.style.height = flake.style.width;
+                flake.style.animationDuration = Math.random() * 3 + 2 + 's';
+                flake.style.animationDelay = Math.random() * 5 + 's';
+                container.appendChild(flake);
+            }
+        }
+
+        // --- ГОЛОСОВОЙ ВВОД (STT) ---
+        function initSpeechRecognition() {
+            if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                recognition = new SpeechRecognition();
+                recognition.lang = 'ru-RU';
+                recognition.continuous = false;
+                recognition.interimResults = false;
+
+                recognition.onstart = () => {
+                    isListening = true;
+                    micBtn.classList.add('listening');
+                    statusText.textContent = "Слушаю...";
+                };
+
+                recognition.onend = () => {
+                    isListening = false;
+                    micBtn.classList.remove('listening');
+                    if(statusText.textContent === "Слушаю...") statusText.textContent = "Ожидание...";
+                };
+
+                recognition.onresult = (event) => {
+                    const transcript = event.results[0][0].transcript;
+                    addMessage(transcript, 'user');
+                    processUserRequest(transcript);
+                };
+
+                recognition.onerror = (event) => {
+                    console.error("Speech error:", event.error);
+                    statusText.textContent = "Ошибка микрофона";
+                    isListening = false;
+                    micBtn.classList.remove('listening');
+                };
+            } else {
+                alert("Ваш браузер не поддерживает распознавание речи. Попробуйте Chrome.");
+                micBtn.disabled = true;
+            }
+        }
+
+        micBtn.addEventListener('click', () => {
+            if (isListening) {
+                recognition.stop();
+            } else {
+                // Останавливаем текущее аудио, если играет
+                audioPlayer.pause();
+                audioPlayer.currentTime = 0;
+                recognition.start();
+            }
+        });
+
+        // --- ОБРАБОТКА ЗАПРОСА ---
+        async function processUserRequest(text) {
+            statusText.textContent = "Робот думает... 🤔";
+            micBtn.disabled = true;
+
+            try {
+                // 1. Генерация текста (LLM)
+                const aiText = await getAIResponse(text);
+                addMessage(aiText, 'ai');
+
+                // 2. Синтез речи (TTS)
+                statusText.textContent = "Робот говорит... 🔊";
+                await speakText(aiText);
+
+            } catch (error) {
+                console.error(error);
+                addMessage("Произошла ошибка в системе Санты...", 'ai');
+                statusText.textContent = "Ошибка";
+            } finally {
+                micBtn.disabled = false;
+                statusText.textContent = "Ожидание...";
+            }
+        }
+
+        // --- ВЫЗОВ LLM (DeepSeek via RouterAI) ---
+        async function getAIResponse(userText) {
+            const response = await fetch(`${CONFIG.llm.baseUrl}/chat/completions`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${CONFIG.llm.apiKey}`
+                },
+                body: JSON.stringify({
+                    model: CONFIG.llm.model,
+                    messages: [
+                        { role: "system", content: "Ты дружелюбный новогодний робот-ассистент. Отвечай кратко и весело." },
+                        { role: "user", content: userText }
+                    ],
+                    temperature: 0.7
+                })
+            });
+
+            if (!response.ok) throw new Error("LLM Error");
+            const data = await response.json();
+            return data.choices[0].message.content;
+        }
+
+        // --- ВЫЗОВ TTS (Fish Audio) ---
+        async function speakText(text) {
+            try {
+                // Fish Audio TTS API
+                const response = await fetch('https://api.fish.audio/tts', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${CONFIG.fishAudio.apiKey}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        text: text,
+                        reference_id: CONFIG.fishAudio.modelId,
+                        format: 'mp3',
+                        mp3_bitrate: 128,
+                        normalize: true,
+                        latency: 'normal'
+                    })
+                });
+
+                if (!response.ok) throw new Error("TTS Error");
+
+                // Получаем аудиопоток
+                const blob = await response.blob();
+                const audioUrl = URL.createObjectURL(blob);
+                
+                audioPlayer.src = audioUrl;
+                await audioPlayer.play();
+
+                // Когда аудио закончится
+                audioPlayer.onended = () => {
+                    statusText.textContent = "Готово";
+                };
+
+            } catch (e) {
+                console.error("TTS Error:", e);
+                // Fallback на системный голос если Fish Audio не сработал
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'ru-RU';
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+
+        // --- UI ФУНКЦИИ ---
+        function addMessage(text, sender) {
+            const div = document.createElement('div');
+            div.className = `message ${sender}-message`;
+            div.textContent = text;
+            chatHistory.appendChild(div);
+            chatHistory.scrollTop = chatHistory.scrollHeight;
+        }
+    </script>
+</body>
+</html>
